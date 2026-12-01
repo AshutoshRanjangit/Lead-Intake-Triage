@@ -1,4 +1,5 @@
 import cors from "cors";
+import { intake } from "./intake.js";
 import express from "express";
 import type { Pool } from "pg";
 import { databaseErrorCode, sample } from "./db.js";
@@ -8,7 +9,7 @@ export function createApp(pool: Pool, isReady: () => boolean, webOrigin?: string
   app.disable("x-powered-by");
   const origins = ["http://localhost:5173", "http://127.0.0.1:5173"];
   if (webOrigin) origins.push(new URL(webOrigin).origin);
-  app.use(cors({ origin: origins, methods: ["GET", "HEAD", "OPTIONS"] }));
+  app.use(cors({ origin: origins, methods: ["GET", "POST", "HEAD", "OPTIONS"] }));
   app.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
@@ -35,6 +36,7 @@ export function createApp(pool: Pool, isReady: () => boolean, webOrigin?: string
       res.status(503).json({ error: "Database read unavailable" });
     }
   });
+  app.use("/api", intake(pool, isReady));
   app.use((_req, res) => { res.status(404).json({ error: "Route not found" }); });
   return app;
 }

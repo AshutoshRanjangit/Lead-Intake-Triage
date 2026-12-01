@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Readable } from "node:stream";
+import { gzipSync } from "node:zlib";
+import { pageTitle, pinnedLookup, publicAddress } from "../../dist/network.js";
+import { triage } from "../../dist/triage.js";
+
+const text = "Pricing for 10 people? Rahul@Acme.IO";
+function fixtures(fields = {}) {
+  return {
+    extract: async () => ({ model: "fixture", tokens: 10, latency_ms: 1,
+      lead: { contact_name: null, email: "rahul@acme.io", company_name: null, company_domain: null,
+        budget: null, summary: "Pricing request", intent: "SALES", confidence_score: .75, urgency: "LOW", missing_fields: [], ...fields } }),
+    mx: async () => ({ valid: true, undeliverable: false, evidence: "fixture MX", error: null }),
+    website: async () => ({ live: false, status: 403, title: null, error: "HTTP 403" }),
+  };
+}
+
+test("verified MX qualifies at 0.75 despite website 403, preserving source email casing", async () => {
+  const result = await triage(text, fixtures());
+  assert.equal(result.status, "AUTO_QUALIFIED");
+  assert.equal(result.enrichment.website_status_code, 403);
+  assert.equal(result.extracted.email, "Rahul@acme.io");
+});
+
+test("routing precedence and source grounding", async () => {
+  for (const [raw, fields, status] of [
+    [text, { confidence_score: .74 }, "NEEDS_REVIEW"],
+    [text, { intent: "SUPPORT" }, "NEEDS_REVIEW"],
+    ["Pricing?", {}, "NEEDS_REVIEW"],
+    ["Pricing? Me@gmail.com", { email: "me@gmail.com" }, "NEEDS_REVIEW"],
+    ["Casino jackpot!", { intent: "SPAM" }, "REJECTED"],
+  ]) assert.equal((await triage(raw, fixtures(fields))).status, status);
+  const services = fixtures({ company_domain: "acme.io" });
+  services.website = async () => ({ live: true, status: 200, title: "Acme", error: null });
+  assert.equal((await triage("Pricing for acme.io? Call me at +1 202 555 0123", services)).status, "AUTO_QUALIFIED");
+  const invented = await triage("Pricing for 10 seats?", fixtures({ budget: "$10" }));
+  assert.equal(invented.extracted.email, null);
+  assert.equal(invented.extracted.budget, null);
+});
+
+test("model failure is bounded and routes to review even with positive MX", async () => {
+  const services = fixtures();
+  let count = 0;
+  services.extract = async () => { count++; throw new Error("bad response"); };
+  const result = await triage(text, services);
+  assert.equal(count, 2);
+  assert.equal(result.extracted.confidence_score, 0);
+  assert.equal(result.status, "NEEDS_REVIEW");
+});
+
+test("address checks and both pinned lookup callback shapes", () => {
+  for (const address of ["::1","::ffff:127.0.0.1","169.254.169.254","192.168.0.1","2001:db8::1"])
+    assert.equal(publicAddress(address), false);
+  assert.equal(publicAddress("8.8.8.8"), true);
+  const addresses = [{ address: "8.8.8.8", family: 4 }];
+  const lookup = pinnedLookup(addresses);
+  lookup("", { all: true }, (err, values) => { assert.ifError(err); assert.deepEqual(values, addresses); });
+  lookup("", {}, (err, ip, family) => { assert.ifError(err); assert.equal(ip,"8.8.8.8"); assert.equal(family,4); });
+  lookup("", { family: 6 }, err => assert.ok(err));
+});
+
+test("compressed HTML title decodes entities and obeys the decoded byte cap", async () => {
+  function html(source) {
+    const stream = Readable.from([gzipSync(source)]);
+    stream.headers = { "content-encoding": "gzip" };
+    return stream;
+  }
+  assert.equal(await pageTitle(html("<title>A &amp; B</title>"), AbortSignal.timeout(1000)), "A & B");
+  await assert.rejects(pageTitle(html("X".repeat(70000)), AbortSignal.timeout(1000)), /limit/);
+});

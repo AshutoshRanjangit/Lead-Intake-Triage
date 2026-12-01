@@ -3,8 +3,8 @@ import { once } from "node:events";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { createApp } from "../dist/app.js";
-import { migrate } from "../dist/db.js";
+import { createApp } from "../../dist/app.js";
+import { migrate } from "../../dist/db.js";
 
 const origin = "https://dashboard.example";
 test("liveness, readiness gate, anonymous access and CORS", async t => {
@@ -19,6 +19,17 @@ test("liveness, readiness gate, anonymous access and CORS", async t => {
   assert.equal((await fetch(url + "/api/sample")).status, 503);
   ready = true;
   assert.equal((await fetch(url + "/readyz")).status, 200);
+  const post = (body, type = "application/json") => fetch(url + "/api/ingest", {
+    method: "POST", headers: { "Content-Type": type }, body,
+  });
+  for (const raw_text of [undefined, " ", null, 100, "", "x".repeat(6001)]) {
+    const response = await post(JSON.stringify({ raw_text }));
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).field, "raw_text");
+  }
+  assert.equal((await post("bad json")).status, 400);
+  assert.equal((await post("plain text", "text/plain")).status, 415);
+  assert.equal((await post(JSON.stringify({ raw_text: "a".repeat(70000) }))).status, 413);
   for (const allowed of [origin, "http://localhost:5173"]) {
     const preflight = await fetch(url + "/api/sample", { method: "OPTIONS", headers: {
       Origin: allowed, "Access-Control-Request-Method": "GET",
@@ -81,7 +92,7 @@ test("concurrent migrations and restart preserve one stored sample", {
     assert.equal(before.rowCount, 1);
     assert.equal(before.rows[0].id, "demo-001");
     assert.deepEqual((await read()).rows, before.rows);
-    assert.deepEqual((await pool.query("SELECT version FROM schema_migrations")).rows, [{ version: 1 }]);
+    assert.deepEqual((await pool.query("SELECT version FROM schema_migrations ORDER BY version")).rows, [{ version: 1 }, { version: 2 }]);
   } finally {
     await pool.end();
     try { await admin.query("DROP SCHEMA IF EXISTS " + schema + " CASCADE"); }

@@ -40,6 +40,25 @@ async function applyMigration(pool: Pool) {
         [sample.id, sample.source, sample.raw_text]);
       await client.query("INSERT INTO schema_migrations (version) VALUES (1)");
     }
+    const intake = await client.query("SELECT 1 FROM schema_migrations WHERE version = 2");
+    if (!intake.rowCount) {
+      await client.query(`
+        CREATE TABLE leads (
+          id uuid PRIMARY KEY,
+          fingerprint text NOT NULL UNIQUE,
+          raw_text text NOT NULL,
+          source text NOT NULL,
+          external_id text,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          claim_token uuid,
+          expires_at timestamptz,
+          result jsonb,
+          CHECK ((result IS NULL AND claim_token IS NOT NULL AND expires_at IS NOT NULL)
+              OR (result IS NOT NULL AND claim_token IS NULL AND expires_at IS NULL))
+        )
+      `);
+      await client.query("INSERT INTO schema_migrations (version) VALUES (2)");
+    }
     await client.query("COMMIT");
   } catch (error) {
     // Discard the session. PostgreSQL rolls back an open transaction on disconnect.
