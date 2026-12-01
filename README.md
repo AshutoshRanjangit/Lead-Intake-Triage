@@ -4,7 +4,7 @@ The Milestone 1 dashboard checks API health, database readiness and one syntheti
 
 ## Run locally
 
-Use Node 24 and a PostgreSQL database. Copy `api/.env.example` to `api/.env` and set `DATABASE_URL`. Copy `web/.env.example` to `web/.env`.
+Use Node 24 and a PostgreSQL database. Create `api/.env` and set `DATABASE_URL` to your PostgreSQL connection string. Copy `web/.env.example` to `web/.env`.
 
 In `api/`, run `npm ci --include=dev`, `npm run build` and `npm start`. In a second terminal in `web/`, run `npm ci --include=dev` and `npm run dev`. Open the dashboard at `http://localhost:5173`.
 
