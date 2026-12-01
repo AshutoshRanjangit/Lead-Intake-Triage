@@ -1,0 +1,44 @@
+* { box-sizing: border-box; }
+:root {
+  font-family: "Inter", "Segoe UI", sans-serif;
+  color: #183334;
+  background: #f4f7f6;
+  font-synthesis: none;
+}
+body { margin: 0; }
+.shell { width: min(1080px, calc(100% - 3rem)); margin: 0 auto; }
+header { background: #132f31; color: #fff; }
+.brand { display: flex; align-items: center; gap: .8rem; height: 4.5rem; font-weight: 650; font-size: 1.14rem; }
+.mark { display: grid; gap: 3px; width: 1.5rem; }
+.mark i { display: block; height: 4px; border-radius: 2px; background: #9ce2c5; }
+.mark i:nth-child(2) { width: 70%; }
+.mark i:last-child { width: 40%; }
+main { padding: clamp(2rem, 6vw, 5rem) 0; }
+.intro, .row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.intro { margin-bottom: 2rem; flex-wrap: wrap; }
+h1, h2, h3, p, blockquote, dd { margin: 0; }
+h1 { font-size: clamp(2.1rem, 5vw, 3.5rem); letter-spacing: -.055em; font-weight: 640; line-height: 1.15; }
+p { color: #4a6263; line-height: 1.55; }
+.intro p { margin-top: .65rem; }
+button { background: #174a42; color: white; border: 0; border-radius: .45rem; padding: .8rem 1.1rem; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover:enabled { background: #0c3d35; }
+button:disabled { background: #485e59; cursor: wait; }
+button:focus-visible { outline: 3px solid #208e72; outline-offset: 3px; }
+.grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.25fr); gap: 1.2rem; align-items: start; }
+.panel { padding: clamp(1.25rem, 3vw, 2rem); background: white; border: 1px solid #cfdbd7; border-radius: .8rem; }
+h2 { font-size: 1.35rem; letter-spacing: -.035em; }
+h3, dd { font-size: 1rem; font-weight: 600; }
+.row { border-bottom: 1px solid #dde5e2; padding: 1.2rem 0; }
+code, .meta, dt { color: #526966; font-size: .875rem; }
+code { display: inline-block; margin-top: .35rem; }
+.meta, .record > p { margin-top: 1.2rem; }
+.status { display: inline-flex; align-items: center; gap: .45rem; font-size: .875rem; font-weight: 600; }
+.status i { width: .55rem; height: .55rem; border-radius: 50%; background: #ad822a; }
+.status[data-state="Healthy"] i, .status[data-state="Ready"] i { background: #248060; }
+.status[data-state="Unavailable"] i { background: #ad3f37; }
+blockquote { margin: 1.25rem 0; padding: 1rem 1.2rem; border-left: 3px solid #549e85; background: #f1f7f4; line-height: 1.55; overflow-wrap: anywhere; }
+dl { display: flex; flex-wrap: wrap; gap: 1rem 1.65rem; margin: 0; }
+dd { margin-top: .3rem; }
+[role="alert"] { padding: 1rem; color: #82332e; }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .shell { width: calc(100% - 2rem); } }

@@ -1,0 +1,27 @@
+name: Milestone checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: local-test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm ci --include=dev && npm run build && npm test
+        working-directory: api
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:local-test@localhost:5432/postgres
+      - run: npm ci --include=dev && npm run build
+        working-directory: web
+        env:
+          VITE_API_BASE_URL: http://localhost:3000
