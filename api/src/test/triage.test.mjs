@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Readable } from "node:stream";
 import { gzipSync } from "node:zlib";
+import { Resolver } from "node:dns/promises";
+import https from "node:https";
+import { EventEmitter } from "node:events";
+import { validateWebhook, website } from "../../dist/network.js";
 import { pageTitle, pinnedLookup, publicAddress } from "../../dist/network.js";
 import { triage } from "../../dist/triage.js";
 
@@ -47,6 +51,49 @@ test("model failure is bounded and routes to review even with positive MX", asyn
   assert.equal(count, 2);
   assert.equal(result.extracted.confidence_score, 0);
   assert.equal(result.status, "NEEDS_REVIEW");
+});
+
+test("budget uses the source spelling and excludes quantities of seats and people", async () => {
+  for (const [raw, proposed, expected] of [
+    ["Quote for 12 seats?", "12", null],
+    ["Can I get pricing for a team of 12?", "12", null],
+    ["Quote for 12–18 people?", "12–18 people", null],
+    ["12 seats. Our budget is 12.", "12", "12"],
+    ["Our budget is INR 3–5 lakh per quarter.", "inr 3–5 lakh per quarter", "INR 3–5 lakh per quarter"],
+    ["12 users at $8k/month", "$8k/month", "$8k/month"],
+  ]) {
+    const result=await triage(raw,fixtures({budget:proposed}));
+    assert.equal(result.extracted.budget,expected);
+    assert.equal(result.extracted.missing_fields.includes("budget"),expected===null);
+  }
+});
+
+test("independent verification failures send a business inquiry to review", async()=>{
+  const services=fixtures();
+  services.mx=async()=>{throw new Error("fixture DNS timeout");};
+  const result=await triage(text,services);
+  assert.equal(result.status,"NEEDS_REVIEW");
+  assert.equal(result.enrichment.domain_valid,false);
+  assert.equal(result.enrichment.website_status_code,403);
+  assert.equal(result.enrichment.enrichment_errors.length,2);
+});
+
+test("destination checks reject a mixed DNS answer and stop at an unsafe redirect", async t=>{
+  t.mock.method(Resolver.prototype,"resolve4",async()=>["8.8.8.8"]);
+  const v6=t.mock.method(Resolver.prototype,"resolve6",async()=>["::1"]);
+  await assert.rejects(validateWebhook("https://fixture.example"),/Non-public/);
+  v6.mock.mockImplementation(async()=>[]);
+  const requests=t.mock.method(https,"get",(_url,_options,receive)=>{
+    const res=Readable.from([]);
+    res.statusCode=302;
+    res.headers={location:"https://127.0.0.1/"};
+    queueMicrotask(()=>receive(res));
+    return new EventEmitter();
+  });
+  const result=await website("fixture.example");
+  assert.equal(requests.mock.callCount(),1);
+  assert.equal(result.live,false);
+  assert.match(result.error,/Disallowed destination/);
 });
 
 test("address checks and both pinned lookup callback shapes", () => {

@@ -8,6 +8,26 @@ const emailPattern = /\b[A-Z0-9._%+-]+@(?:[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?\.)+[A-
 const domainPattern = /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}\b/gi;
 type Event = { step: string; detail: string };
 
+function groundedBudget(text: string, proposed: string | null) {
+  const value = proposed?.trim();
+  if (!value) return null;
+  // Remove explicit quantities before matching so "12 seats" cannot support a budget of 12.
+  const financialText = text.replace(/\b\d[\d,.]*(?:\s*[-–]\s*\d[\d,.]*)?\s*[- ]?\s*(?:seats?|users?|people|employees?|licenses?|licences?)\b/gi, "\0");
+  if (/^\d+(?:[.,]\d+)*$/.test(value)) {
+    // A bare number needs financial context, including when the same number appears twice.
+    for (const amount of financialText.matchAll(/\b\d+(?:[.,]\d+)*\b/g)) {
+      if (amount[0] !== value) continue;
+      const before = financialText.slice(0, amount.index);
+      const after = financialText.slice(amount.index + value.length);
+      if (/(?:\b(?:budget|spend|cost|pay|price)(?:\s+(?:is|of|up to|around))?\s*[:=]?|[$€£₹]|\b(?:usd|eur|gbp|inr))\s*$/i.test(before) ||
+          /^\s*(?:usd|eur|gbp|inr|dollars?|rupees?)\b/i.test(after)) return value;
+    }
+    return null;
+  }
+  const start = financialText.toLowerCase().indexOf(value.toLowerCase());
+  return start < 0 ? null : financialText.slice(start, start + value.length);
+}
+
 export async function enrich(lead: Lead, trace: Event[], services = { mx, website }) {
   const sender = lead.email?.split("@")[1]?.toLowerCase();
   const personal = !!sender && free.has(sender);
@@ -66,7 +86,8 @@ export async function triage(text: string, services = { extract, mx, website }) 
   const domains: string[] = text.toLowerCase().match(domainPattern) ?? [];
   const proposed = lead.company_domain?.toLowerCase();
   lead.company_domain = proposed && domains.includes(proposed) && !free.has(proposed) ? proposed : null;
-  for (const field of ["contact_name","company_name","budget"] as const) {
+  lead.budget = groundedBudget(text, lead.budget);
+  for (const field of ["contact_name","company_name"] as const) {
     const value = lead[field];
     if (value && !text.toLowerCase().includes(value.toLowerCase())) lead[field] = null;
   }
