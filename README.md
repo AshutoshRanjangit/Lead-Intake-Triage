@@ -28,6 +28,23 @@ Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/ingest -ContentTyp
 
 A new inquiry returns HTTP 201. Repeating the same text returns HTTP 200 and the saved result. Matching uses case-preserving text after Unicode NFC, line ending and outer whitespace normalization. A missing or blank `raw_text` returns HTTP 400 with `field` set to `raw_text`. Requests accept up to 6,000 characters and an optional source of `email`, `form`, `dm` or `transcript`. A persistent extraction failure produces a saved review lead with the failure recorded in its trace. Use synthetic inputs on this public demo.
 
+## Upload a CSV batch
+
+Open **CSV batch** on the dashboard or POST a multipart file to `/api/batches` under the field name `file`. Use a UTF-8 CSV up to 1 MiB with at most 100 data records. Required headers are `source` and `raw_text`. The optional `external_id` column and other columns listed here can appear in any order.
+
+```csv
+source,raw_text,external_id
+form,"Can you share pricing for 12 seats?",demo-1
+dm,"Can you share pricing for 12 seats?",demo-2
+email,,demo-3
+```
+
+This example produces one lead, one duplicate linked to that lead, and one invalid row. HTTP 202 includes a durable `batch_id`. Reopen the dashboard URL containing `?batch=…` or GET `/api/batches/:id` for row numbers, progress, errors and final outcomes. Record numbers count the header as record 1. If quoting makes the tail ambiguous, the valid prefix is retained and the affected line range is reported.
+
+Two workers share the interactive and CSV queue. Migration 3 preserves existing leads and adds durable scheduling. On startup the API resumes pending leads and waits for outstanding leases before taking ownership. If a synchronous request returns HTTP 503 with a lead ID, inspect `/api/leads/:id` or resubmit the original text after the indicated delay.
+
+Set `GROQ_RPM`, `GROQ_TPM`, `GROQ_RPD` and `GROQ_TPD` on the API to match the account's request and token allowances per minute and per day. Demo defaults are 10, 8,000, 1,000 and 200,000 respectively. The worker uses 80% of each allowance, reserves estimated tokens before each model attempt and records actual usage when available. Reservations and provider cooldowns are stored in PostgreSQL so restarts retain the usage window.
+
 ## Checks
 
 From `api/`, run `npm run build` then `npm test`. To include the PostgreSQL concurrency test, set `TEST_DATABASE_URL` in the shell to a disposable direct PostgreSQL connection with schema creation privileges. The test creates and removes its own schema. From `web/`, run `npm run build`.

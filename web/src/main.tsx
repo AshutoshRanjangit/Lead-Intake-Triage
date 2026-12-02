@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import { Intake } from "./Intake";
+import { BatchIntake } from "./BatchIntake";
 
 type Sample = { id: string; source: string; raw_text: string; created_at: string };
 type Check = "Checking" | "Waiting" | "Healthy" | "Ready" | "Unavailable";
@@ -65,6 +66,7 @@ function Dashboard() {
     <header><div className="shell brand"><span className="mark" aria-hidden="true"><i /><i /><i /></span>Lead intake</div></header>
     <main className="shell">
       <Intake api={api} />
+      <BatchIntake api={api} />
       <div className="intro"><div><h2>Service dashboard</h2><p>API availability and the latest database check.</p></div>
         <button disabled={busy} onClick={() => setRefresh(n => n + 1)}>{busy ? "Checking…" : "Refresh checks"}</button></div>
       <div className="grid" aria-live="polite">

@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import { createApp } from "./app.js";
+import { Worker } from "./worker.js";
 import { databaseErrorCode, migrate } from "./db.js";
 
 const connectionString = process.env.DATABASE_URL;
@@ -10,12 +11,14 @@ pool.on("error", (error) => console.error("Idle database connection failed", dat
 let ready = false;
 let closing = false;
 const port = Number(process.env.PORT ?? 3000);
-const app = createApp(pool, () => ready, process.env.WEB_ORIGIN);
+const worker = new Worker(pool);
+const app = createApp(pool, () => ready, process.env.WEB_ORIGIN, worker);
 const server = app.listen(port, "0.0.0.0", () => {
   console.info("API listening on port", port);
   migrate(pool).then(() => {
     if (!closing) {
       ready = true;
+      worker.wake();
       console.info("Database migration complete");
     }
   }).catch((error) => {
@@ -32,7 +35,9 @@ function shutdown() {
   ready = false;
   const deadline = setTimeout(() => process.exit(process.exitCode ? 1 : 0), 15000);
   deadline.unref();
+  const draining = worker.stop();
   server.close(async () => {
+    await draining;
     await pool.end();
     clearTimeout(deadline);
   });

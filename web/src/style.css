@@ -1,4 +1,9 @@
 * { box-sizing: border-box; }
+.batch { margin: 2rem 0; }
+.batch form { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+.batch-table { overflow-x: auto; }
+.batch table { border-collapse: collapse; width: 100%; }
+.batch th, .batch td { text-align: left; border-bottom: 1px solid #cfdbd7; padding: .6rem; }
 .intake { margin-bottom: 3rem; }
 .intake > p { margin: .6rem 0 1.5rem; }
 .intake fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }

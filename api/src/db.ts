@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { Pool } from "pg";
+import { migration } from "./queue.js";
 
 export const sample = {
   id: "demo-001",
@@ -58,6 +59,11 @@ async function applyMigration(pool: Pool) {
         )
       `);
       await client.query("INSERT INTO schema_migrations (version) VALUES (2)");
+    }
+    const batch = await client.query("SELECT 1 FROM schema_migrations WHERE version = 3");
+    if (!batch.rowCount) {
+      await client.query(migration);
+      await client.query("INSERT INTO schema_migrations (version) VALUES (3)");
     }
     await client.query("COMMIT");
   } catch (error) {

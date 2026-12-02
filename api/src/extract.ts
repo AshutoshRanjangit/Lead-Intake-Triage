@@ -13,14 +13,17 @@ const extraction = z.strictObject({
 
 export type Lead = z.infer<typeof extraction>;
 export { businessFields };
-export async function extract(rawText: string, maxTokens = 1024) {
+export class RateLimited extends Error {
+  constructor(readonly waitMs: number) { super("Groq HTTP 429"); }
+}
+export async function extract(rawText: string, maxTokens = 1024, deadline?: AbortSignal) {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error("Missing Groq key");
   const started = performance.now();
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.any([AbortSignal.timeout(8000), ...(deadline ? [deadline] : [])]),
     body: JSON.stringify({
       model: process.env.GROQ_MODEL || "openai/gpt-oss-20b",
       reasoning_effort: "low", include_reasoning: false, max_completion_tokens: maxTokens,
@@ -33,6 +36,12 @@ export async function extract(rawText: string, maxTokens = 1024) {
       } },
     }),
   });
+  if (response.status === 429) {
+    const header = response.headers.get("retry-after");
+    const seconds = header === null ? NaN : Number(header);
+    const wait = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header ?? "") - Date.now();
+    throw new RateLimited(Number.isFinite(wait) ? Math.max(1000,wait) : 5000 + Math.random()*1000);
+  }
   if (!response.ok) throw new Error(`Groq HTTP ${response.status}`);
   const result = await response.json();
   const choice = result.choices?.[0];

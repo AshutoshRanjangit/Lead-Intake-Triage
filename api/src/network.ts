@@ -79,8 +79,8 @@ export async function pageTitle(res: http.IncomingMessage, signal: AbortSignal) 
   return title.replace(/\s+/g, " ").trim().slice(0, 240) || null;
 }
 
-export async function website(domain: string) {
-  const signal = AbortSignal.timeout(5000);
+export async function website(domain: string, deadline?: AbortSignal) {
+  const signal = AbortSignal.any([AbortSignal.timeout(5000), ...(deadline ? [deadline] : [])]);
   const resolver = makeResolver();
   signal.addEventListener("abort", () => resolver.cancel(), { once: true });
   let status: number | null = null;
@@ -116,10 +116,13 @@ export async function website(domain: string) {
   }
 }
 
-export async function mx(domain: string) {
+export async function mx(domain: string, deadline?: AbortSignal) {
   const resolver = makeResolver();
-  const timer = setTimeout(() => resolver.cancel(), 3000);
+  const cancel = () => resolver.cancel();
+  const timer = setTimeout(cancel, 3000);
+  deadline?.addEventListener("abort",cancel,{once:true});
   try {
+    deadline?.throwIfAborted();
     const records = (await resolver.resolveMx(domain)).map(answer => answer.exchange);
     const positive = records.some(exchange => exchange && exchange !== ".");
     return { valid: positive, undeliverable: records.length > 0 && !positive,
@@ -127,5 +130,5 @@ export async function mx(domain: string) {
   } catch (err) {
     const reason = (err as NodeJS.ErrnoException).code ?? "DNS error";
     return { valid: false, undeliverable: reason === "ENOTFOUND", evidence: reason, error: reason };
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer); deadline?.removeEventListener("abort",cancel); }
 }

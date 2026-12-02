@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { businessFields, extract, type Lead } from "./extract.js";
 import { mx, website } from "./network.js";
+import { Deferred, Exhausted } from "./quota.js";
 
 const free = new Set(["gmail.com","googlemail.com","outlook.com","hotmail.com","live.com","yahoo.com","yahoo.co.in","icloud.com","aol.com","proton.me","protonmail.com"]);
 const emailPattern = /\b[A-Z0-9._%+-]+@(?:[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?\.)+[A-Z]{2,63}\b/gi;
@@ -21,6 +22,11 @@ export async function triage(text: string, services = { extract, mx, website }) 
       fallback = false;
       break;
     } catch (err) {
+      if (err instanceof Deferred) throw err;
+      if (err instanceof Exhausted) {
+        trace.push({step:"Extraction",detail:err.message});
+        break;
+      }
       const message = (err as Error).message;
       const reason = /^Groq HTTP \d{3}$|^Incomplete extraction$|^Missing Groq key$/.test(message) ? message : "Invalid response or provider unavailable";
       trace.push({ step: "Extraction", detail: "Attempt " + attempt + " · " + reason });
