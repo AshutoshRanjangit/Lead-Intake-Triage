@@ -45,6 +45,14 @@ Two workers share the interactive and CSV queue. Migration 3 preserves existing 
 
 Set `GROQ_RPM`, `GROQ_TPM`, `GROQ_RPD` and `GROQ_TPD` on the API to match the account's request and token allowances per minute and per day. Demo defaults are 10, 8,000, 1,000 and 200,000 respectively. The worker uses 80% of each allowance, reserves estimated tokens before each model attempt and records actual usage when available. Reservations and provider cooldowns are stored in PostgreSQL so restarts retain the usage window.
 
+## Review and deliver a lead
+
+In **Lead dashboard**, select a status and open a lead. **Current fields** shows the latest decision. **Original extraction and verification** preserves the intake evidence. Approving a **Needs Review** lead applies your edits and rechecks any changed email or company domain. Rejecting records the decision without applying edits. A repeated intake still returns the original result.
+
+Open **Webhook settings** to save a disposable HTTP(S) JSON receiver you control. Saving validates its destination. The dashboard displays its hostname. The private database retains the full URL to support delivery and retry. Each new auto-qualified or approved event gets a stable event ID, an immutable payload, and the receiver configured at that transition. Use **Send Webhook** for an event that had no configured receiver, or **Retry Webhook** for a failed delivery. Both the payload and the original destination are preserved on retry. A receiver can deduplicate on the `X-LeadTriage-Event-Id` header after an ambiguous response.
+
+**Export filtered CSV** downloads every completed lead matching the selected status, including later pages. The API accepts the same `status` query on `GET /api/leads` and `GET /api/export.csv`. To inspect an event or its attempts, open the lead's **Webhook delivery** section.
+
 ## Checks
 
 From `api/`, run `npm run build` then `npm test`. To include the PostgreSQL concurrency test, set `TEST_DATABASE_URL` in the shell to a disposable direct PostgreSQL connection with schema creation privileges. The test creates and removes its own schema. From `web/`, run `npm run build`.

@@ -8,6 +8,22 @@ const emailPattern = /\b[A-Z0-9._%+-]+@(?:[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?\.)+[A-
 const domainPattern = /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}\b/gi;
 type Event = { step: string; detail: string };
 
+export async function enrich(lead: Lead, trace: Event[], services = { mx, website }) {
+  const sender = lead.email?.split("@")[1]?.toLowerCase();
+  const personal = !!sender && free.has(sender);
+  const site = lead.company_domain ?? (personal ? undefined : sender);
+  const [mail, web] = await Promise.all([
+    sender ? services.mx(sender).catch(()=>({valid:false,undeliverable:false,evidence:"Lookup unavailable",error:"Lookup unavailable"})) : null,
+    site ? services.website(site).catch(()=>({live:false,status:null,title:null,error:"Lookup unavailable"})) : null,
+  ]);
+  trace.push({ step: "Email MX", detail: mail ? sender + " · " + mail.evidence : "Skipped · no evidenced email" },
+    { step: "Website", detail: web ? site + (lead.company_domain ? "" : " (from email)") + " · " + (web.status ?? "unknown") + " " + (web.error ?? web.title ?? "") : "Skipped · no business domain" });
+  const enrichment = { domain_valid: mail?.valid ?? false, is_free_email: personal, website_live: web?.live ?? false,
+    website_status_code: web?.status ?? null, website_title: web?.title ?? null,
+    enrichment_errors: [mail?.error && "MX: " + mail.error, web?.error && "Website: " + web.error].filter(Boolean) };
+  return { enrichment, mail, web };
+}
+
 export async function triage(text: string, services = { extract, mx, website }) {
   const trace: Event[] = [];
   let lead: Lead = { contact_name: null, email: null, company_name: null, company_domain: null, budget: null,
@@ -55,13 +71,7 @@ export async function triage(text: string, services = { extract, mx, website }) 
     if (value && !text.toLowerCase().includes(value.toLowerCase())) lead[field] = null;
   }
   lead.missing_fields = businessFields.filter(field => !lead[field]);
-  const site = lead.company_domain ?? (personal ? undefined : sender);
-  const [mail, web] = await Promise.all([sender ? services.mx(sender) : null, site ? services.website(site) : null]);
-  trace.push({ step: "Email MX", detail: mail ? sender + " · " + mail.evidence : "Skipped · no evidenced email" },
-    { step: "Website", detail: web ? site + (lead.company_domain ? "" : " (from email)") + " · " + (web.status ?? "unknown") + " " + (web.error ?? web.title ?? "") : "Skipped · no business domain" });
-  const enrichment = { domain_valid: mail?.valid ?? false, is_free_email: personal, website_live: web?.live ?? false,
-    website_status_code: web?.status ?? null, website_title: web?.title ?? null,
-    enrichment_errors: [mail?.error && "MX: " + mail.error, web?.error && "Website: " + web.error].filter(Boolean) };
+  const { enrichment, mail, web } = await enrich(lead,trace,services);
   const phone = text.match(/(?:call(?:\s+me)?(?:\s+at)?|phone|callback|reach me at)\s*[:+()]?\s*([\d()+ .-]{7,25})/i)?.[1];
   const callback = !!phone && /^\d{7,15}$/.test(phone.replace(/\D/g, ""));
   let status = "NEEDS_REVIEW";

@@ -8,7 +8,7 @@ const presets = [
 type Result = { lead_id: string; status: string; routing_reason: string; trace: { step: string; detail: string }[];
   extracted: Record<string, unknown>; enrichment: Record<string, unknown> };
 
-export function Intake({ api }: { api: string }) {
+export function Intake({ api,onComplete,onSelect }: { api: string; onComplete:()=>void; onSelect:(id:string)=>void }) {
   const [text, setText] = useState("");
   const [source, setSource] = useState("email");
   const [result, setResult] = useState<Result>();
@@ -25,6 +25,7 @@ export function Intake({ api }: { api: string }) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Request failed");
       setResult(data);
+      onComplete();
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to submit"); }
     finally { setBusy(false); }
   }
@@ -42,6 +43,7 @@ export function Intake({ api }: { api: string }) {
     {error && <p role="alert">{error}</p>}
     {result && <article className="panel" aria-live="polite"><h2>{result.status.replaceAll("_"," ")}</h2>
       <p>{result.routing_reason}</p><p className="meta">Lead ID · {result.lead_id}</p>
+      <button onClick={()=>onSelect(result.lead_id)}>Open lead</button>
       <h3>Processing trace</h3><ol>{result.trace.map((t,i) => <li key={i}><strong>{t.step}</strong> · {t.detail}</li>)}</ol>
       {[["Extraction",result.extracted],["Verification",result.enrichment]].map(([label, fields]) =>
         <details key={String(label)}><summary>{String(label)}</summary><dl>{Object.entries(fields).map(([name,value]) =>

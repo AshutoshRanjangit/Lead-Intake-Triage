@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { Pool } from "pg";
+import { reviewMigration } from "./outbox.js";
 import { migration } from "./queue.js";
 
 export const sample = {
@@ -64,6 +65,11 @@ async function applyMigration(pool: Pool) {
     if (!batch.rowCount) {
       await client.query(migration);
       await client.query("INSERT INTO schema_migrations (version) VALUES (3)");
+    }
+    const review = await client.query("SELECT 1 FROM schema_migrations WHERE version = 4");
+    if (!review.rowCount) {
+      await client.query(reviewMigration);
+      await client.query("INSERT INTO schema_migrations (version) VALUES (4)");
     }
     await client.query("COMMIT");
   } catch (error) {

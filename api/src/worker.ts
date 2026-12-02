@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { mx, website } from "./network.js";
 import { Deferred, pacedExtract } from "./quota.js";
 import { triage } from "./triage.js";
+import { claimDelivery, deliver } from "./outbox.js";
 
 type Job = { id: string; raw_text: string; claim_token: string };
 export class Worker {
@@ -17,7 +18,7 @@ export class Worker {
       extract: pacedExtract(pool, job.id, deadline),
       mx: domain => mx(domain, deadline),
       website: domain => website(domain, deadline),
-    })) {}
+    }), private sendDelivery = deliver) {}
 
   wake = () => {
     if (this.stopped) return;
@@ -36,6 +37,11 @@ export class Worker {
 
   private async drain() {
     while (!this.stopped && this.active.size < 2) {
+      const delivery = await claimDelivery(this.pool);
+      if (delivery) {
+        this.track(this.sendDelivery(this.pool,delivery));
+        continue;
+      }
       const { rows } = await this.pool.query<Job>(
         "WITH job AS (SELECT id FROM leads WHERE result IS NULL AND failure IS NULL AND " +
         "coalesce(expires_at,due_at)<=now() ORDER BY " +
@@ -43,15 +49,21 @@ export class Worker {
         "UPDATE leads SET claim_token=$1,expires_at=now()+interval '90 seconds' FROM job WHERE leads.id=job.id RETURNING leads.id,raw_text,claim_token",
         [randomUUID()]);
       if (!rows.length) {
-        const {rows:[next]} = await this.pool.query("SELECT extract(epoch FROM min(coalesce(expires_at,due_at))-now())*1000 AS ms FROM leads WHERE result IS NULL AND failure IS NULL");
+        const {rows:[next]} = await this.pool.query(`SELECT extract(epoch FROM min(due)-now())*1000 AS ms FROM (
+          SELECT coalesce(expires_at,due_at) AS due FROM leads WHERE result IS NULL AND failure IS NULL
+          UNION ALL SELECT expires_at FROM webhook_deliveries WHERE state='sending'
+        ) work`);
         if (next.ms !== null) this.schedule(Number(next.ms));
         break;
       }
-      const task = this.run(rows[0]).catch(() => {
-        // A failed final write leaves a durable lease for the next sweep.
-      }).finally(() => { this.active.delete(task); this.wake(); });
-      this.active.add(task);
+      this.track(this.run(rows[0]));
     }
+  }
+
+  private track(work: Promise<void>) {
+    const task=work.catch(() => { /* Recover after the persisted lease expires. */ })
+      .finally(()=>{ this.active.delete(task); this.wake(); });
+    this.active.add(task);
   }
 
   private async run(job: Job) {

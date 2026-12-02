@@ -73,10 +73,11 @@ test("mixed batch, cross-channel duplicates, terminal failure, quota restart and
   assert.equal(calls,42); assert.equal(peak,2);
   const post=await fetch(url+"/ingest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({raw_text:" Inquiry 0 "})});
   assert.equal(post.status,200); assert.equal((await post.json()).lead_id,batch.rows[0].lead_id);
+  // Stop the owner before installing the interrupted lease fixture.
+  await worker.stop();
   const legacy=await enqueue(pool,{raw_text:"Interrupted single lead"},"interactive");
   const stale=randomUUID();
   await pool.query("UPDATE leads SET claim_token=$1, expires_at=now()+interval '350 milliseconds' WHERE id=$2",[stale,legacy.id]);
-  await worker.stop();
   const reboot=new Worker(pool,processLead);
   try {
     reboot.wake();

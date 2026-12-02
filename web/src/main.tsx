@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import { Intake } from "./Intake";
 import { BatchIntake } from "./BatchIntake";
+import { LeadDesk } from "./LeadDesk";
 
 type Sample = { id: string; source: string; raw_text: string; created_at: string };
 type Check = "Checking" | "Waiting" | "Healthy" | "Ready" | "Unavailable";
@@ -22,6 +23,13 @@ function Status({ value }: { value: Check }) {
 }
 
 function Dashboard() {
+  const [lead,setLead]=useState<string|null>(null);
+  const [revision,setRevision]=useState(0);
+  const refreshLeads=useCallback(()=>setRevision(n=>n+1),[]);
+  const selectLead=(id:string|null)=>{
+    setLead(id);
+    if(id) document.getElementById("lead-desk")?.scrollIntoView();
+  };
   const [snapshot, setSnapshot] = useState<Snapshot>(initial);
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(true);
@@ -65,8 +73,9 @@ function Dashboard() {
   return <>
     <header><div className="shell brand"><span className="mark" aria-hidden="true"><i /><i /><i /></span>Lead intake</div></header>
     <main className="shell">
-      <Intake api={api} />
-      <BatchIntake api={api} />
+      <Intake api={api} onComplete={refreshLeads} onSelect={selectLead} />
+      <BatchIntake api={api} onComplete={refreshLeads} onSelect={selectLead} />
+      <LeadDesk api={api} refresh={revision} id={lead} onSelect={selectLead} />
       <div className="intro"><div><h2>Service dashboard</h2><p>API availability and the latest database check.</p></div>
         <button disabled={busy} onClick={() => setRefresh(n => n + 1)}>{busy ? "Checking…" : "Refresh checks"}</button></div>
       <div className="grid" aria-live="polite">

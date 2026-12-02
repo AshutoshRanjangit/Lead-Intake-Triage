@@ -10,6 +10,7 @@ import { Parser } from "htmlparser2";
 import type { LookupFunction } from "node:net";
 
 type Address = { address: string; family: 4 | 6 };
+export class DestinationError extends Error {}
 export function pinnedLookup(addresses: Address[]): LookupFunction {
   return (_host, options, callback) => {
     const matches = addresses.filter(a => !options.family || a.family === options.family);
@@ -41,11 +42,42 @@ async function addressesFor(host: string, resolver: Resolver) {
     }
   }
   const addresses = (await Promise.all([resolve(4), resolve(6)])).flat();
-  if (!addresses.length || addresses.some(a => !publicAddress(a.address))) throw new Error("Non-public or missing address");
+  if (!addresses.length || addresses.some(a => !publicAddress(a.address))) throw new DestinationError("Non-public or missing address");
   return addresses;
 }
 
 const limit = 65536;
+async function checkDestination(url: URL, resolver: Resolver) {
+  if (!["http:", "https:"].includes(url.protocol) || url.port || url.username || url.password ||
+      !url.hostname.includes(".") || isIP(url.hostname) || url.hostname.includes(":")) throw new DestinationError("Disallowed destination");
+  return addressesFor(url.hostname, resolver);
+}
+
+export async function validateWebhook(value: string, signal = AbortSignal.timeout(5000)) {
+  let url: URL;
+  try { url = new URL(value); } catch { throw new DestinationError("Invalid webhook URL"); }
+  const resolver=makeResolver();
+  const cancel=()=>resolver.cancel();
+  signal.throwIfAborted();
+  signal.addEventListener("abort",cancel,{once:true});
+  try { return {url,addresses:await checkDestination(url,resolver)}; }
+  finally { signal.removeEventListener("abort",cancel); }
+}
+
+export async function sendWebhook(value:string, payload:Record<string,unknown>, eventId:string, prepare=validateWebhook) {
+  const signal=AbortSignal.timeout(5000);
+  const {url,addresses}=await prepare(value,signal);
+  const transport=url.protocol==="https:" ? https : http;
+  return new Promise<number>((resolve,reject)=>{
+    const req=transport.request(url,{method:"POST",agent:false,lookup:pinnedLookup(addresses),signal,
+      headers:{"Content-Type":"application/json","X-LeadTriage-Event-Id":eventId}},res=>{
+      resolve(res.statusCode ?? 0);
+      res.destroy();
+    });
+    req.once("error",reject);
+    req.end(JSON.stringify(payload));
+  });
+}
 export async function pageTitle(res: http.IncomingMessage, signal: AbortSignal) {
   let wire = 0, decoded = 0, title = "", inTitle = false, headComplete = false;
   const parser = new Parser({
@@ -89,9 +121,7 @@ export async function website(domain: string, deadline?: AbortSignal) {
     let url = new URL("https://" + domain);
     for (let hop = 0; hop <= 3; hop++) {
       signal.throwIfAborted();
-      if (!["http:", "https:"].includes(url.protocol) || url.port || url.username || url.password ||
-        !url.hostname.includes(".") || isIP(url.hostname) || url.hostname.includes(":")) throw new Error("Disallowed destination");
-      const addresses = await addressesFor(url.hostname, resolver);
+      const addresses = await checkDestination(url, resolver);
       const transport = url.protocol === "https:" ? https : http;
       const res = await new Promise<http.IncomingMessage>((resolve, reject) =>
         transport.get(url, { lookup: pinnedLookup(addresses), agent: false, signal,

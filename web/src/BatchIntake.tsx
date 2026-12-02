@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 type Row = { record:number; lead_id:string | null; duplicate:boolean; error:string | null; status:string | null; state:string; next_retry:string | null };
 type Progress = { batch_id:string; total:number; terminal_count:number; complete:boolean; rows:Row[] };
 
-export function BatchIntake({ api }: { api:string }) {
+export function BatchIntake({ api,onComplete,onSelect }: { api:string;onComplete:()=>void;onSelect:(id:string)=>void }) {
   const [id,setId] = useState(() => new URL(location.href).searchParams.get("batch"));
   const [progress,setProgress] = useState<Progress>();
   const [file,setFile] = useState<File>();
@@ -24,7 +24,7 @@ export function BatchIntake({ api }: { api:string }) {
         if (!res.ok) throw new Error("Progress temporarily unavailable.");
         const data:Progress = await res.json();
         if (controller.signal.aborted) return;
-        setProgress(data); setError(""); failures=0; finished=data.complete;
+        setProgress(data); setError(""); failures=0; finished=data.complete; if(finished) onComplete();
       } catch (err) {
         if (!controller.signal.aborted) { failures++; setError(err instanceof Error ? err.message : "Request failed"); }
       } finally {
@@ -37,7 +37,7 @@ export function BatchIntake({ api }: { api:string }) {
     void poll();
     document.addEventListener("visibilitychange",visible);
     return () => { controller.abort(); window.clearTimeout(timer); document.removeEventListener("visibilitychange",visible); };
-  },[id,api]);
+  },[id,api,onComplete]);
 
   async function submit(event:FormEvent) {
     event.preventDefault();
@@ -63,7 +63,7 @@ export function BatchIntake({ api }: { api:string }) {
       <div className="batch-table"><table><thead><tr><th>Record</th><th>Progress</th><th>Outcome</th></tr></thead>
         <tbody>{progress.rows.map(row=><tr key={row.record}><td>{row.record}</td>
           <td>{row.duplicate && "Duplicate · "}{row.state}{row.state==="waiting" && row.next_retry && " until "+new Date(row.next_retry).toLocaleTimeString()}</td>
-          <td>{row.error || (row.status && <a href={api+"/api/leads/"+row.lead_id}>{row.status}</a>) || "Pending"}</td></tr>)}</tbody></table></div>
+          <td>{row.error || (row.status && <button onClick={()=>onSelect(row.lead_id!)}>{row.status}</button>) || "Pending"}</td></tr>)}</tbody></table></div>
     </>}
   </section>;
 }

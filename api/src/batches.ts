@@ -39,7 +39,7 @@ export function batches(pool: Pool, wake: () => void) {
   router.get("/:id", async (req,res) => {
     if (!z.uuid().safeParse(req.params.id).success) { res.status(404).json({error:"Unknown batch"}); return; }
     const {rows} = await pool.query(
-      "SELECT r.record,r.lead_id,r.duplicate,coalesce(r.error,l.failure) AS error,l.result->>'status' AS status," +
+      "SELECT r.record,r.lead_id,r.duplicate,coalesce(r.error,l.failure) AS error,coalesce(l.reviewed,l.result)->>'status' AS status," +
       "CASE WHEN r.error IS NOT NULL THEN 'invalid' WHEN l.failure IS NOT NULL THEN 'failed' WHEN l.result IS NOT NULL THEN 'done' " +
       "WHEN l.claim_token IS NOT NULL THEN 'processing' WHEN l.due_at>now() THEN 'waiting' ELSE 'queued' END AS state," +
       "CASE WHEN l.result IS NULL AND l.due_at>now() THEN l.due_at END AS next_retry " +

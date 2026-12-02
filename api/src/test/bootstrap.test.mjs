@@ -92,7 +92,7 @@ test("concurrent migrations and restart preserve one stored sample", {
     assert.equal(before.rowCount, 1);
     assert.equal(before.rows[0].id, "demo-001");
     assert.deepEqual((await read()).rows, before.rows);
-    assert.deepEqual((await pool.query("SELECT version FROM schema_migrations ORDER BY version")).rows, [{ version: 1 }, { version: 2 }, { version: 3 }]);
+    assert.deepEqual((await pool.query("SELECT version FROM schema_migrations ORDER BY version")).rows, [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
   } finally {
     await pool.end();
     try { await admin.query("DROP SCHEMA IF EXISTS " + schema + " CASCADE"); }

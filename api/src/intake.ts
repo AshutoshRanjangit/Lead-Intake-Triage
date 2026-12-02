@@ -1,11 +1,12 @@
 import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
-import { z } from "zod";
+
 import { setTimeout as delay } from "node:timers/promises";
 import { enqueue, fingerprint, input } from "./queue.js";
 import { batches } from "./batches.js";
 import { UploadError } from "./csv.js";
 import multer from "multer";
+import { reviewRoutes } from "./review.js";
 export function intake(pool: Pool, ready: () => boolean, wake: () => void) {
   const router = express.Router();
   let batchAdmissions: number[] = [];
@@ -22,13 +23,7 @@ export function intake(pool: Pool, ready: () => boolean, wake: () => void) {
     }
     next();
   }, batches(pool,wake));
-  router.get("/leads/:id", async (req, res) => {
-    if (!z.uuid().safeParse(req.params.id).success) { res.status(404).json({ error: "Unknown lead" }); return; }
-    const { rows } = await pool.query("SELECT id, raw_text, source, created_at, result, failure FROM leads WHERE id=$1", [req.params.id]);
-    if (!rows.length) { res.status(404).json({ error: "Unknown lead" }); return; }
-    const { id, result, failure, ...metadata } = rows[0];
-    res.json(result ? { ...metadata, ...result } : { lead_id: id, processing: !failure, error: failure });
-  });
+  router.use(reviewRoutes(pool,wake));
   router.post("/ingest", express.json({ limit: "64kb", strict: false }), async (req, res) => {
     if (!req.is("application/json")) { res.status(415).json({ error: "Expected application/json" }); return; }
     const parsed = input.safeParse(req.body);
