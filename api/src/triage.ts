@@ -49,11 +49,13 @@ export async function triage(text: string, services = { extract, mx, website }) 
   let lead: Lead = { contact_name: null, email: null, company_name: null, company_domain: null, budget: null,
     intent: "UNKNOWN", urgency: "LOW", confidence_score: 0, missing_fields: [], summary: "Extraction unavailable." };
   let fallback = true;
+  let content: Awaited<ReturnType<typeof extract>>["inquiry_content"] = "POTENTIAL_INQUIRY";
   let maxTokens = 1024;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const result = await services.extract(text, maxTokens);
       lead = result.lead;
+      content = result.inquiry_content;
       trace.push({ step: "Extraction", detail: [result.model, result.tokens + " tokens", result.latency_ms + " ms"].join(" · ") });
       fallback = false;
       break;
@@ -99,6 +101,10 @@ export async function triage(text: string, services = { extract, mx, website }) 
   let reason = "Missing qualifying intent, contact, confidence or verification.";
   if (fallback) reason = "Model extraction unavailable. See extraction trace.";
   else if (lead.intent === "SPAM") { status = "REJECTED"; reason = "The inquiry was classified as spam."; }
+  else if (content === "GIBBERISH" || content === "UNRELATED") {
+    status = "REJECTED";
+    reason = content === "GIBBERISH" ? "No intelligible inquiry in the submitted text." : "The submitted text is unrelated to a business or support inquiry.";
+  }
   else if (lead.intent === "SUPPORT") reason = "Support inquiry requires review.";
   else if (personal) reason = "Personal email requires review.";
   else if (!lead.email && !callback) reason = "No evidenced contact method.";

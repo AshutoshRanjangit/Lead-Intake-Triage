@@ -10,9 +10,9 @@ import { pageTitle, pinnedLookup, publicAddress } from "../../dist/network.js";
 import { triage } from "../../dist/triage.js";
 
 const text = "Pricing for 10 people? Rahul@Acme.IO";
-function fixtures(fields = {}) {
+function fixtures(fields = {}, content = "POTENTIAL_INQUIRY") {
   return {
-    extract: async () => ({ model: "fixture", tokens: 10, latency_ms: 1,
+    extract: async () => ({ model: "fixture", tokens: 10, latency_ms: 1, inquiry_content: content,
       lead: { contact_name: null, email: "rahul@acme.io", company_name: null, company_domain: null,
         budget: null, summary: "Pricing request", intent: "SALES", confidence_score: .75, urgency: "LOW", missing_fields: [], ...fields } }),
     mx: async () => ({ valid: true, undeliverable: false, evidence: "fixture MX", error: null }),
@@ -41,6 +41,19 @@ test("routing precedence and source grounding", async () => {
   const invented = await triage("Pricing for 10 seats?", fixtures({ budget: "$10" }));
   assert.equal(invented.extracted.email, null);
   assert.equal(invented.extracted.budget, null);
+});
+
+test("unknown intent distinguishes gibberish and unrelated messages from incomplete inquiries", async () => {
+  for (const [raw, content, status] of [
+    ["zxqv plmkj qqqq zzzx", "GIBBERISH", "REJECTED"],
+    ["My favorite color is green.", "UNRELATED", "REJECTED"],
+    ["Can we talk?", "POTENTIAL_INQUIRY", "NEEDS_REVIEW"],
+  ]) {
+    const result = await triage(raw, fixtures({ intent: "UNKNOWN", confidence_score: 0 }, content));
+    assert.equal(result.status, status);
+    assert.ok(result.trace.at(-1).detail.includes(result.routing_reason));
+    assert.equal("inquiry_content" in result.extracted, false);
+  }
 });
 
 test("model failure is bounded and routes to review even with positive MX", async () => {
