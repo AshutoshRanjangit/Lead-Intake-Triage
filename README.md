@@ -1,6 +1,51 @@
 # Lead intake and triage
 
-Paste a synthetic inquiry or choose one of the three editable presets. **Triage lead** extracts fields with Groq, checks email MX and the company website, and saves a decision and processing trace in PostgreSQL. Expand **Extraction** and **Verification** to inspect the evidence. Service checks and the original deployment sample appear below the form.
+- [Open the live dashboard](https://lead-triage-web.onrender.com)
+- [Public intake API](https://lead-triage-api-uipl.onrender.com/api/ingest) — send a JSON `POST` using the example below.
+
+Choose **Business inquiry**, **Incomplete inquiry**, or **Spam**, edit the text, and select **Triage lead**. Open **Extraction** and **Verification** to see what Groq extracted and what DNS and HTTP verified. To try multiple leads together, save the [three-row CSV example](#upload-a-csv-batch) and upload it under **CSV batch**. Use synthetic data on this public dashboard.
+
+## Try the live API
+
+Run this in PowerShell on Windows. The JSON goes through standard input so its quotation marks reach curl intact.
+
+```powershell
+'{"source":"dm","raw_text":"Our billing dashboard shows the same invoice twice. Can support help?"}' | curl.exe --disable --silent --show-error --include --max-time 90 -H "Content-Type: application/json" --data-binary "@-" https://lead-triage-api-uipl.onrender.com/api/ingest
+```
+
+The live API returned HTTP 201 with the body below. Repeating the command returned HTTP 200 with the same ID and body. If a reviewer later approves a lead, repeating its intake still returns the original decision. Open the lead on the dashboard for its current status.
+
+<details>
+<summary>Recorded response from the public API</summary>
+
+```json
+{
+  "trace": [
+    {"step": "Extraction", "detail": "openai/gpt-oss-20b · 506 tokens · 430 ms"},
+    {"step": "Email MX", "detail": "Skipped · no evidenced email"},
+    {"step": "Website", "detail": "Skipped · no business domain"},
+    {"step": "Routing", "detail": "NEEDS_REVIEW · Support inquiry requires review."}
+  ],
+  "status": "NEEDS_REVIEW",
+  "lead_id": "38cd31f6-6e1c-4026-9b34-d5d98d131c52",
+  "extracted": {
+    "email": null, "budget": null, "intent": "SUPPORT",
+    "summary": "User reports that the billing dashboard is showing the same invoice twice and is requesting support assistance.",
+    "urgency": "LOW", "company_name": null, "contact_name": null, "company_domain": null,
+    "missing_fields": ["contact_name", "email", "company_name", "company_domain", "budget"],
+    "confidence_score": 0.95
+  },
+  "enrichment": {
+    "domain_valid": false, "website_live": false, "is_free_email": false,
+    "website_title": null, "enrichment_errors": [], "website_status_code": null
+  },
+  "routing_reason": "Support inquiry requires review."
+}
+```
+
+</details>
+
+The deployed 50-row batch and readiness timings are recorded in [Engineering decisions](DECISIONS.md).
 
 ## Run locally
 
